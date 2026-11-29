@@ -45,7 +45,8 @@ BOTTOM = 45
 SPAN = TOP - BOTTOM
 NBSP = " "
 
-MODELES = ("classique", "pilules", "numerote", "chiffres", "colonnes", "ligne")
+MODELES = ("classique", "pilules", "numerote", "chiffres", "colonnes", "ligne",
+           "geant", "cercle", "arc", "nomade", "dore")
 POLICES_NOMS = P.POLICES_NOMS
 POLICES = P.POLICES
 
@@ -225,7 +226,7 @@ def paginate(groups, modele, pol):
     for g in groups:
         for part in _split(g, modele, pol):
             h = m(part, pol)
-            if cur and used + h > SPAN:
+            if cur and used + h > _limite(modele, pages):
                 pages.append(cur)
                 cur, used = [], 0.0
             cur.append(part)
@@ -274,8 +275,8 @@ def page_count(blocks, modele, pack, police):
 # Dessin
 # --------------------------------------------------------------------------------------
 def _titre(c, pi, modele, P, pol):
-    font = pol["serif_b"] if modele in ("chiffres", "colonnes", "ligne") else pol["sans_b"]
-    spaced = modele in ("pilules", "chiffres")
+    font = pol["serif_b"] if modele in ("chiffres", "colonnes", "ligne", "arc", "dore") else pol["sans_b"]
+    spaced = modele in ("pilules", "chiffres", "nomade", "cercle")
     t = c.beginText(LEFT, H - 90)
     t.setFont(font, 26)
     t.setCharSpace(5 if spaced else 0)
@@ -486,8 +487,12 @@ def render(entries, out_pdf, modele, pack, police, cover_pages):
     pages = paginate(groups, modele, pol)
     c = canvas_module.Canvas(out_pdf, pagesize=A4)
     for pi, pg in enumerate(pages):
-        _titre(c, pi, modele, P, pol)
-        y = TOP
+        if modele == "arc" and pi == 0:
+            _arc_titre(c, P, pol)
+            y = TOP - ARC_OFFSET
+        else:
+            _titre(c, pi, modele, P, pol)
+            y = TOP
         if modele == "ligne":
             c.setStrokeColor(P["accent"])
             c.setLineWidth(2.2)
@@ -497,3 +502,253 @@ def render(entries, out_pdf, modele, pack, police, cover_pages):
         c.showPage()
     c.save()
     return len(pages)
+
+
+# ======================================================================================
+# Modèles ajoutés (v3.16) : géant, cercle, arc, nomade, doré
+# ======================================================================================
+ARC_OFFSET = 110       # place prise par le titre en arc sur la première page
+
+
+def _limite(modele, pages):
+    """Hauteur utile de la page courante (la première page « arc » perd la place du titre courbe)."""
+    return SPAN - (ARC_OFFSET if modele == "arc" and not pages else 0)
+
+
+CERCLE_FILLS = ["#BDBDBD", "#9C9C9C", "#7D5A4A", "#3B2A22"]
+
+
+# --- géant : grands numéros à gauche (01, 02…), titre en gras, sous-parties dessous
+def _geant_lines(g, pol):
+    return _wrap(g["chapter"].upper(), pol["sans_b"], 12, 300)
+
+
+def _m_geant(g, pol):
+    L = len(_geant_lines(g, pol))
+    h = 14 * (L - 1) + 26 + (12 * len(g["items"]) + 4 if g["items"] else 0)
+    return max(h, 44) + 18
+
+
+def _d_geant(c, g, y, P, pol):
+    lines = _geant_lines(g, pol)
+    c.setFillColor(P["ink"])
+    c.setFont(pol["sans_b"], 34)
+    c.drawRightString(LEFT + 88, y - 34, "%02d" % g["n"])
+    c.setFont(pol["sans_b"], 12)
+    b = y - 22
+    for line in lines:
+        c.drawString(LEFT + 112, b, line)
+        b -= 14
+    if g["items"]:
+        ib = y - 22 - 14 * (len(lines) - 1) - 16
+        for text, page in g["items"]:
+            c.setFillColor(P["sub"])
+            c.setFont(pol["sans"], 9.5)
+            c.drawString(LEFT + 112, ib, text)
+            ib -= 12
+    c.setFillColor(P["ink"])
+    c.setFont(pol["sans_b"], 9)
+    c.drawRightString(RIGHT, y - 22, g["page"])
+    return y - _m_geant(g, pol)
+
+
+# --- cercle : pastille numérotée colorée, titre accentué, sous-parties dessous
+def _cercle_lines(g, pol):
+    return _wrap(g["chapter"].upper(), pol["sans_b"], 13, 330)
+
+
+def _m_cercle(g, pol):
+    L = len(_cercle_lines(g, pol))
+    h = 17 * (L - 1) + 22 + (6 + 13 * len(g["items"]) if g["items"] else 0)
+    return max(h, 50) + 20
+
+
+def _d_cercle(c, g, y, P, pol):
+    lines = _cercle_lines(g, pol)
+    cx, cy = LEFT + 24, y - 24
+    c.setFillColor(colors.HexColor(CERCLE_FILLS[(g["n"] - 1) % len(CERCLE_FILLS)]))
+    c.circle(cx, cy, 24, stroke=0, fill=1)
+    c.setFillColor(colors.white)
+    c.setFont(pol["sans_b"], 15)
+    c.drawCentredString(cx, cy - 5.5, "%02d." % g["n"])
+    c.setFillColor(P["accent"])
+    c.setFont(pol["sans_b"], 13)
+    b = y - 14
+    for line in lines:
+        c.drawString(LEFT + 62, b, line)
+        b -= 17
+    if g["items"]:
+        ib = y - 14 - 17 * (len(lines) - 1) - 19
+        for text, page in g["items"]:
+            c.setFillColor(P["sub"])
+            c.setFont(pol["sans"], 9.5)
+            c.drawString(LEFT + 62, ib, text)
+            ib -= 13
+    c.setFillColor(P["ink"])
+    c.setFont(pol["sans_b"], 9)
+    c.drawRightString(RIGHT, y - 14, g["page"])
+    return y - _m_cercle(g, pol)
+
+
+# --- arc : numéros en serif dorée en quinconce, libellé « Titre — p. n » en serif
+def _arc_tx(g):
+    return LEFT + (62 if g["n"] % 2 == 1 else 178)
+
+
+def _arc_lines(g, pol):
+    return _wrap(g["chapter"] + " — p. " + g["page"], pol["serif"], 11, RIGHT - _arc_tx(g))
+
+
+def _m_arc(g, pol):
+    L = len(_arc_lines(g, pol))
+    return 30 + 14 * (L - 1) + 22 + (13 * len(g["items"]) if g["items"] else 0)
+
+
+def _d_arc(c, g, y, P, pol):
+    xn = LEFT + (4 if g["n"] % 2 == 1 else 120)
+    c.setFillColor(P["accent"])
+    c.setFont(pol["serif_b"], 44)
+    c.drawString(xn, y - 40, str(g["n"]))
+    tx = _arc_tx(g)
+    lines = _arc_lines(g, pol)
+    c.setFillColor(P["ink"])
+    c.setFont(pol["serif"], 11)
+    b = y - 30
+    for line in lines:
+        c.drawString(tx, b, line)
+        b -= 14
+    if g["items"]:
+        ib = y - 30 - 14 * (len(lines) - 1) - 18
+        for text, page in g["items"]:
+            c.setFillColor(P["sub"])
+            c.setFont(pol["sans"], 9)
+            c.drawString(tx, ib, text)
+            ib -= 13
+    return y - _m_arc(g, pol)
+
+
+def _arc_titre(c, P, pol):
+    """« SOMMAIRE » écrit le long d'un arc au sommet de la première page."""
+    text = "SOMMAIRE"
+    size = 26
+    font = pol["sans_b"]
+    cx, cy, R = W / 2, H - 300, 170
+    total = stringWidth(text, font, size)
+    span = total / R
+    start = 3.14159265 / 2 + span / 2
+    c.setFillColor(P["ink"])
+    c.setFont(font, size)
+    pos = 0.0
+    for ch in text:
+        w = stringWidth(ch, font, size)
+        theta = start - (pos + w / 2) / R
+        x, yy = cx + R * __import__("math").cos(theta), cy + R * __import__("math").sin(theta)
+        c.saveState()
+        c.translate(x, yy)
+        c.rotate((theta - 3.14159265 / 2) * 180 / 3.14159265)
+        c.drawCentredString(0, 0, ch)
+        c.restoreState()
+        pos += w
+
+
+# --- nomade : pastilles au contour fin, texte en capitales, sous-parties sous la pastille
+def _nomade_lines(g, pol):
+    return _wrap(g["chapter"].upper(), pol["sans"], 10.5, RIGHT - LEFT - 150)
+
+
+def _m_nomade(g, pol):
+    L = len(_nomade_lines(g, pol))
+    ph = 24 + 12 * (L - 1)
+    return ph + 14 + (11 * len(g["items"]) + 6 if g["items"] else 0)
+
+
+def _d_nomade(c, g, y, P, pol):
+    lines = _nomade_lines(g, pol)
+    ph = 24 + 12 * (len(lines) - 1)
+    yb = y - ph
+    c.setStrokeColor(P["ink"])
+    c.setLineWidth(0.8)
+    c.roundRect(LEFT, yb, RIGHT - LEFT, ph, ph / 2, stroke=1, fill=0)
+    c.setFillColor(P["ink"])
+    c.setFont(pol["sans"], 10.5)
+    base = yb + ph / 2 - 3.5 + (len(lines) - 1) * 6
+    for line in lines:
+        c.drawString(LEFT + 18, base, line)
+        base -= 12
+    pw, pg_h = 74, 18
+    px, py = RIGHT - pw - 3, yb + ph / 2 - 9
+    c.setFillColor(P["ink"])
+    c.roundRect(px, py, pw, pg_h, pg_h / 2, stroke=0, fill=1)
+    c.setFillColor(colors.white)
+    c.setFont(pol["sans_b"], 7.5)
+    c.drawCentredString(px + pw / 2, py + 5.3, "PAGE " + g["page"])
+    if g["items"]:
+        ib = yb - 12
+        for text, page in g["items"]:
+            c.setFillColor(P["sub"])
+            c.setFont(pol["sans"], 8.5)
+            c.drawString(LEFT + 18, ib, text)
+            ib -= 11
+    return y - _m_nomade(g, pol)
+
+
+# --- doré : numéro doré serif, titre gras, sous-parties en ligne, filet entre les parties
+def _dore_lines(g, pol):
+    return _wrap(g["chapter"].upper(), pol["sans_b"], 12, RIGHT - LEFT - 110)
+
+
+def _dore_sub(g, pol):
+    if not g["items"]:
+        return []
+    return _wrap(" · ".join(t for t, _ in g["items"]), pol["sans"], 9, RIGHT - LEFT - 68)
+
+
+def _m_dore(g, pol):
+    L = len(_dore_lines(g, pol))
+    S = len(_dore_sub(g, pol))
+    return 40 + 15 * (L - 1) + (13 * S + 6 if S else 0)
+
+
+def _d_dore(c, g, y, P, pol):
+    lines = _dore_lines(g, pol)
+    sub = _dore_sub(g, pol)
+    c.setFillColor(P["accent"])
+    c.setFont(pol["serif_b"], 26)
+    c.drawString(LEFT, y - 26, "%02d" % g["n"])
+    c.setFillColor(P["ink"])
+    c.setFont(pol["sans_b"], 12)
+    b = y - 18
+    for line in lines:
+        c.drawString(LEFT + 68, b, line)
+        b -= 15
+    c.setFillColor(P["accent"])
+    c.setFont(pol["sans_b"], 9.5)
+    c.drawRightString(RIGHT, y - 18, g["page"])
+    if sub:
+        sb = y - 18 - 15 * (len(lines) - 1) - 15
+        c.setFillColor(P["sub"])
+        c.setFont(pol["sans"], 9)
+        for line in sub:
+            c.drawString(LEFT + 68, sb, line)
+            sb -= 13
+    h = _m_dore(g, pol)
+    c.setStrokeColor(P["rule"])
+    c.setLineWidth(0.6)
+    c.line(LEFT, y - h + 10, RIGHT, y - h + 10)
+    return y - h
+
+
+MEASURE.update({
+    "geant": _m_geant,
+    "cercle": _m_cercle,
+    "arc": _m_arc,
+    "nomade": _m_nomade,
+    "dore": _m_dore,
+})
+DRAW.update({
+    "geant": _d_geant,
+    "cercle": _d_cercle,
+    "arc": _d_arc,
+    "nomade": _d_nomade,
+    "dore": _d_dore,
+})
