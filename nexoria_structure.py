@@ -105,6 +105,10 @@ def _inferred_heading(line, prev_blank, next_line):
     return False
 
 
+STEP_LINE_RE = re.compile(r"^(?:[ÉE]tape|Phase)\s+(?:\d{1,2}|[IVX]{1,4})\b", re.I)
+KV_LINE_RE = re.compile(r"^[^:]{2,40}?\s*:\s+\S")
+
+
 def _split_lines(texte):
     raw = unicodedata.normalize("NFC", texte or "").replace("\r\n", "\n").replace("\r", "\n")
     return [_clean_line(l) for l in raw.split("\n")]
@@ -144,6 +148,12 @@ def reconstruire(texte):
             flush()
             blocks.append(("h", l.rstrip(":").strip(), True))
             deduits.append(l.rstrip(":").strip())
+        elif STEP_LINE_RE.match(l) or (KV_LINE_RE.match(l) and (
+                (buf[-1] if buf else (blocks[-1][1] if blocks else "")).rstrip().endswith(":")
+                or (not buf and blocks and blocks[-1][0] == "line" and KV_LINE_RE.match(blocks[-1][1])))):
+            # v3.17 : « Étape n » et « Terme : définition » restent des lignes distinctes (schémas, tableaux)
+            flush()
+            blocks.append(("line", l, False))
         elif "|" in l or TABLE_CAP_RE.match(l) or BULLET_RE.match(l):
             flush()
             blocks.append(("line", l, False))
