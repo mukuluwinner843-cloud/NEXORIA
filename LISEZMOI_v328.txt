@@ -1,0 +1,7 @@
+MISE À JOUR v3.28 — 17 fichiers à déposer à la RACINE du dépôt GitHub (à plat, sans dossier).
+
+Ajouter : 16 polices (Inter, Montserrat, Jost, Garamond : 4 styles chacune).
+Remplacer : nexoria_engine_standard.py (il cherche désormais les polices à la racine).
+
+Les autres fichiers déjà déposés (v3.27) ne changent pas.
+Après envoi : Railway redéploie. Vérifier que NEXORIA_API_KEY est défini sur Railway.
