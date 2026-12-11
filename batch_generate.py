@@ -49,7 +49,7 @@ def run_batch(json_path: str, out_dir: str) -> None:
 
     report_path = os.path.join(out_dir, f"rapport_batch_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv")
     rows = []
-    ok = fail = 0
+    ok = fail = a_verifier = 0
 
     for i, job in enumerate(jobs, 1):
         pack = job.get("pack", "standard")
@@ -68,19 +68,27 @@ def run_batch(json_path: str, out_dir: str) -> None:
             pdf = core.build_pdf(pack, meta, corps, sommaire=sommaire, police=police)
             code = core.last_code() or ""
             fname = f"{i:04d}_{pack}_{safe_name(eleve)}_{safe_name(theme)}.pdf"
-            path = os.path.join(out_dir, fname)
+            qa = core.controler(pdf, corps)
+            dossier = "PRET" if qa["ok"] else "A_VERIFIER"
+            os.makedirs(os.path.join(out_dir, dossier), exist_ok=True)
+            path = os.path.join(out_dir, dossier, fname)
             with open(path, "wb") as out:
                 out.write(pdf)
             ok += 1
-            status = "OK"
+            status = "OK" if qa["ok"] else "A_VERIFIER"
+            if not qa["ok"]:
+                a_verifier += 1
+            qa_issues = ",".join(qa["issues"])
+            qa_details = " || ".join(qa["details"])[:400]
             err = ""
-            print(f"[{i}/{len(jobs)}] OK  {fname}  code={code}  typo={journal}")
+            print(f"[{i}/{len(jobs)}] {status:10s} {fname}  code={code}  qa={qa_issues or 'ok'}")
         except Exception as e:
             fail += 1
             status = "FAIL"
             err = str(e)[:200]
             path = ""
             code = ""
+            qa_issues = qa_details = ""
             print(f"[{i}/{len(jobs)}] FAIL {eleve}: {err}")
             traceback.print_exc()
 
@@ -94,6 +102,8 @@ def run_batch(json_path: str, out_dir: str) -> None:
             "file": path,
             "typo_journal": " | ".join(journal),
             "issues_before": " | ".join(issues_before),
+            "qa_issues": qa_issues,
+            "qa_details": qa_details,
             "error": err,
         })
 
@@ -102,7 +112,7 @@ def run_batch(json_path: str, out_dir: str) -> None:
         w.writeheader()
         w.writerows(rows)
 
-    print(f"\nTerminé : {ok} OK, {fail} échecs sur {len(jobs)}")
+    print(f"\nTerminé : {ok - a_verifier} prêts, {a_verifier} à vérifier (dossier A_VERIFIER), {fail} échecs sur {len(jobs)}")
     print(f"Rapport : {report_path}")
 
 

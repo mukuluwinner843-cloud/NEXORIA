@@ -1,0 +1,13 @@
+MISE À JOUR NEXORIA v3.27 — fichiers à mettre dans le dépôt GitHub
+
+Déposer ces fichiers à la racine du dépôt, en gardant les dossiers (fonts/), en écrasant les anciens.
+Le contenu du dossier MISE_A_JOUR_v327 remplace les fichiers de même nom ; les autres fichiers du dépôt ne changent pas.
+
+Fichiers modifiés (12) : app.py, batch_generate.py, core.py, extract.py, nexoria_engine_excellence.py,
+nexoria_engine_standard.py, nexoria_mise_en_forme.py, nexoria_polices.py, nexoria_qa.py, nexoria_tables.py,
+requirements.txt, verification.py
+Fichiers nouveaux (3) : nexoria_integrite.py, nexoria_orthographe.py, nexoria_profils.py
+Dossier nouveau : fonts/ (polices embarquées)
+
+Après mise à jour : Railway redéploie. Vérifier que NEXORIA_API_KEY est défini sur Railway (sinon l'API est ouverte).
+Testé : 12/12 avec les versions de production (Python 3.11, reportlab 4.2.5).

@@ -181,9 +181,8 @@ def table_flowables(caption, rows, fw, palette=None):
                  ("LINEBELOW", (0, 0), (-1, 0), 1.1, pal["rule"])]
     t.setStyle(TableStyle(style))
     flow = [Paragraph(caption, cap_style), t] if caption else [t]
-    if len(rows) <= 7:
-        return [KeepTogether(flow), Spacer(1, 12)]
-    return flow + [Spacer(1, 12)]
+    # Un tableau ne se coupe jamais entre deux pages : s'il ne tient pas à la suite, il passe en haut de la page suivante.
+    return [KeepTogether(flow), Spacer(1, 12)]
 
 
 class OrgChart(Flowable):

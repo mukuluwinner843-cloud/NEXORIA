@@ -27,7 +27,7 @@ from reportlab.pdfbase.ttfonts import TTFont
 
 FONTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts")
 
-POLICES_NOMS = ("defaut", "helvetica", "times", "inter", "montserrat", "futura", "garamond")
+POLICES_NOMS = ("defaut", "helvetica", "times", "inter", "montserrat", "futura", "garamond", "cambria")
 
 # Familles TTF : nom interne -> fichiers (regular, bold, italic, bolditalic)
 _TTF_FAMILLES = {
@@ -37,6 +37,8 @@ _TTF_FAMILLES = {
     "Jost": ("Jost-Regular.ttf", "Jost-Bold.ttf", "Jost-Italic.ttf", "Jost-BoldItalic.ttf"),
     "Garamond": ("Garamond-Regular.ttf", "Garamond-Bold.ttf", "Garamond-Italic.ttf",
                  "Garamond-BoldItalic.ttf"),
+    # Caladea (métriquement compatible Cambria, licence Apache 2.0) : serif sobre pour mémoires
+    "Caladea": ("Caladea-Regular.ttf", "Caladea-Bold.ttf", "Caladea-Italic.ttf", "Caladea-BoldItalic.ttf"),
 }
 
 _DISPONIBLE = {}  # nom d'option -> bool (police réellement chargeable sur ce serveur)
@@ -58,6 +60,18 @@ def _enregistrer_ttf():
 _enregistrer_ttf()
 
 
+# v3.15 : Helvetica et Times n'étaient pas intégrées au PDF (substituées par la visionneuse : tirets et
+# glyphes perdus). Liberation Sans / Serif sont métriquement équivalentes et intégrées.
+_LIB = (FONTS_DIR + os.sep) if os.path.exists(os.path.join(FONTS_DIR, "LiberationSans-Regular.ttf")) else "/usr/share/fonts/truetype/liberation/"
+for _n, _f in {"Sans": "LiberationSans-Regular.ttf", "Sans-Bold": "LiberationSans-Bold.ttf",
+               "Sans-Italic": "LiberationSans-Italic.ttf",
+               "Times": "LiberationSerif-Regular.ttf", "Times-Bold": "LiberationSerif-Bold.ttf",
+               "Times-Italic": "LiberationSerif-Italic.ttf"}.items():
+    if _n not in pdfmetrics.getRegisteredFontNames() and os.path.exists(_LIB + _f):
+        pdfmetrics.registerFont(TTFont(_n, _LIB + _f))
+pdfmetrics.registerFontFamily("Sans", normal="Sans", bold="Sans-Bold", italic="Sans-Italic", boldItalic="Sans-Italic")
+SANS, SANS_B, SANS_I = "Sans", "Sans-Bold", "Sans-Italic"
+
 def _famille_ttf(fam):
     p = "NX-%s" % fam
     return dict(sans=p, sans_b=p + "-Bold", sans_i=p + "-Italic",
@@ -65,18 +79,19 @@ def _famille_ttf(fam):
 
 
 POLICES = {
-    "defaut": dict(sans="Helvetica", sans_b="Helvetica-Bold", sans_i="Helvetica-Oblique",
+    "defaut": dict(sans=SANS, sans_b=SANS_B, sans_i=SANS_I,
                    serif="Serif", serif_b="Serif-Bold", serif_i="Serif-Italic"),
-    "helvetica": dict(sans="Helvetica", sans_b="Helvetica-Bold", sans_i="Helvetica-Oblique",
-                      serif="Helvetica", serif_b="Helvetica-Bold", serif_i="Helvetica-Oblique"),
-    "times": dict(sans="Times-Roman", sans_b="Times-Bold", sans_i="Times-Italic",
-                  serif="Times-Roman", serif_b="Times-Bold", serif_i="Times-Italic"),
+    "helvetica": dict(sans=SANS, sans_b=SANS_B, sans_i=SANS_I,
+                      serif=SANS, serif_b=SANS_B, serif_i=SANS_I),
+    "times": dict(sans="Times", sans_b="Times-Bold", sans_i="Times-Italic",
+                  serif="Times", serif_b="Times-Bold", serif_i="Times-Italic"),
     "inter": _famille_ttf("Inter"),
     "montserrat": _famille_ttf("Montserrat"),
     "futura": _famille_ttf("Jost"),
     "garamond": _famille_ttf("Garamond"),
+    "cambria": _famille_ttf("Caladea"),
 }
-_FAMILLE_DE = {"inter": "Inter", "montserrat": "Montserrat", "futura": "Jost", "garamond": "Garamond"}
+_FAMILLE_DE = {"inter": "Inter", "montserrat": "Montserrat", "futura": "Jost", "garamond": "Garamond", "cambria": "Caladea"}
 
 # Polices de base du moteur Standard (STYLES) -> rôle
 _ROLE_DE_BASE = {"Helvetica": "sans", "Helvetica-Bold": "sans_b", "Serif": "serif",

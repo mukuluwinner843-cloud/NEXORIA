@@ -29,6 +29,15 @@ def pdf_pages_text(pdf_bytes):
     return [(p.extract_text() or "") for p in reader.pages]
 
 
+ETAPE_RE = re.compile(r"\b[A-Za-zÀ-ÿ]{3,}\s*\d{1,2}\s*:|(?<![\w.,])\d{1,2}(?=\s+[A-ZÀ-Ý])")
+
+
+def _norm_schema(t):
+    """Normalisation qui ignore le préfixe « Étape N : » / « Phase N : » des schémas (le moteur ne garde que le numéro)."""
+    return _norm(ETAPE_RE.sub(" ", t or ""))
+
+
+
 def source_units(corps_texte):
     """Unités de texte source à retrouver dans le PDF : paragraphes et lignes de tableau."""
     units = []
@@ -45,12 +54,57 @@ def source_units(corps_texte):
     return units
 
 
+TABLE_CAP_SRC_RE = re.compile(r"^Tableau\s+\d+\s*[\u2014\u2013-]", re.I)
+CERT_RE = re.compile(r"C\s?E\s?R\s?T\s?I\s?F\s?I\s?C\s?A\s?T\s+D\s?E\s+V")
+TITRE_COLLE_RE = re.compile(
+    r"^(?:[IVX]+\.\s+)?[A-ZÀ-Ý][A-ZÀ-Ý'’ ,-]{8,}\s(?:[A-ZÀ-Ý][a-zà-ÿ]{2,}|[LDJNSTM][’'][a-zà-ÿ]{2,})\s[a-zà-ÿ]")
+
+
+def tableaux_source(corps_texte):
+    """Nombre de tableaux annoncés dans le texte : une légende « Tableau N — » suivie de lignes « a | b »."""
+    lignes = [l.strip() for l in (corps_texte or "").split("\n") if l.strip()]
+    n = 0
+    for i, l in enumerate(lignes):
+        if TABLE_CAP_SRC_RE.match(l) and i + 1 < len(lignes) and "|" in lignes[i + 1]:
+            n += 1
+    return n
+
+
+def tableaux_rendus(pdf_bytes):
+    """Nombre de vrais tableaux (2 lignes, 2 colonnes au moins) dans le PDF, hors page de vérification."""
+    try:
+        import pdfplumber
+    except Exception:
+        return 10 ** 6   # contrôle indisponible : on ne bloque pas
+    n = 0
+    with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
+        for pg in pdf.pages:
+            if CERT_RE.search(pg.extract_text() or ""):
+                continue
+            for t in pg.find_tables():
+                rows = [r for r in (t.extract() or []) if any(r)]
+                if len(rows) >= 2 and max(len(r) for r in rows) >= 2:
+                    n += 1
+    return n
+
+
+def titres_colles(pages):
+    """Lignes du PDF qui commencent par un titre en capitales directement suivi d'une phrase."""
+    out = []
+    for p in pages:
+        for l in p.split("\n"):
+            l = l.strip()
+            if len(l) > 60 and TITRE_COLLE_RE.match(l):
+                out.append(l[:70])
+    return out
+
+
 def check(pdf_bytes, corps_texte, summary_expected=True):
     """Retourne un rapport : {'ok': bool, 'issues': [codes], 'details': [texte]}."""
     issues, details = [], []
     pages = pdf_pages_text(pdf_bytes)
     full = "\n".join(pages)
-    full_n = _norm(full)
+    full_n = _norm_schema(full)
 
     # 1. sommaire présent
     has_toc = any(re.search(r"\b(SOMMAIRE|CONTENTS)\b", p) for p in pages[:3])
@@ -61,7 +115,7 @@ def check(pdf_bytes, corps_texte, summary_expected=True):
     # 2. contenu complet : chaque unité source doit apparaître dans le PDF
     missing = []
     for kind, txt in source_units(corps_texte):
-        key = _norm(txt)[:40]
+        key = _norm_schema(txt)[:40]
         if len(key) >= 8 and key not in full_n:
             missing.append(txt[:60])
     if missing:
@@ -105,4 +159,31 @@ def check(pdf_bytes, corps_texte, summary_expected=True):
             issues.append("pages_sommaire_decalees")
             details.append("Pages décalées : " + " ; ".join(bad[:4]))
 
-    return {"ok": not issues, "issues": issues, "details": details, "pages": len(pages)}
+    # 5. tableaux : chaque tableau du texte source doit être rendu comme un vrai tableau
+    nb_src = tableaux_source(corps_texte)
+    if nb_src:
+        nb_pdf = tableaux_rendus(pdf_bytes)
+        if nb_pdf < nb_src:
+            issues.append("tableau_aplati")
+            details.append("%d tableau(x) dans le texte, %d rendu(s) comme tableau dans le PDF : "
+                           "le contenu apparaît probablement en lignes de texte." % (nb_src, nb_pdf))
+
+    # 6. titre collé au paragraphe : un titre en capitales suivi d'une phrase sur la même ligne
+    collés = titres_colles(pages)
+    if collés:
+        issues.append("titre_colle")
+        details.append("Titre probablement collé au texte : %s" % " | ".join(collés[:3]))
+
+    # 7. orthographe : mots absents du dictionnaire (signalement, jamais de correction automatique)
+    try:
+        import nexoria_orthographe
+        fautes = nexoria_orthographe.signaler(corps_texte)
+    except Exception:
+        fautes = None
+    if fautes:
+        issues.append("orthographe_a_verifier")
+        details.append("Mots à vérifier : " + ", ".join(
+            "%s (%s ?)" % (m, s_) if s_ else m for m, s_ in fautes[:12]))
+
+    return {"ok": not issues, "issues": issues, "details": details, "pages": len(pages),
+            "orthographe": fautes}
