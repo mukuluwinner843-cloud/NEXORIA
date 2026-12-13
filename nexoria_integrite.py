@@ -26,7 +26,9 @@ def _normaliser(texte: str) -> list:
 
 def texte_du_pdf(pdf_path) -> str:
     with pdfplumber.open(str(pdf_path)) as pdf:
-        return "\n".join((p.extract_text() or "") for p in pdf.pages)
+        txt = "\n".join((p.extract_text() or "") for p in pdf.pages)
+    # Une coupure de mot par la césure (« diver-\nsité ») est un seul mot : on la recolle
+    return re.sub(r"(\w)-\n(\w)", r"\1\2", txt)
 
 
 def verifier(texte_source: str, pdf_path, seuil_perte: float = 0.999) -> dict:
